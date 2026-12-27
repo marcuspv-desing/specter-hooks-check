@@ -1,12 +1,13 @@
-import { resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ErrorHerramienta } from './config.js';
-import { informePlan, informeScan, informeTest, limpio } from './informe.js';
+import { anotaciones, informePlan, informeScan, informeTest, limpio } from './informe.js';
 import { escanear } from './scan.js';
 
 const AYUDA = `Uso:
-  specter-hooks scan [ruta] [--json]
+  specter-hooks scan [ruta] [--json] [--github]
       Analiza los hooks sin ejecutarlos.
+      Con --github añade anotaciones para GitHub Actions.
   specter-hooks test [ruta] --yes [--json] [--limite segundos]
       EJECUTA los hooks PreToolUse con eventos simulados.
       Sin --yes solo muestra qué comandos ejecutaría.
@@ -21,7 +22,7 @@ export async function principal(argv, { log = console.log, error = console.error
   try {
     let a;
     try {
-      a = parseArgs({ args: argv, allowPositionals: true, options: { json: { type: 'boolean' }, yes: { type: 'boolean' }, limite: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
+      a = parseArgs({ args: argv, allowPositionals: true, options: { json: { type: 'boolean' }, github: { type: 'boolean' }, yes: { type: 'boolean' }, limite: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
     } catch (e) { throw new ErrorHerramienta(`${e.message}\n\n${AYUDA}`); }
     json = !!a.values.json;
     const [orden, ruta = '.', ...resto] = a.positionals;
@@ -33,9 +34,14 @@ export async function principal(argv, { log = console.log, error = console.error
       if (a.values.yes || a.values.limite) throw new ErrorHerramienta('--yes y --limite solo sirven con test.');
       const r = escanear(raiz);
       if (json) imprime({ comando: 'scan', ...r }); else log(informeScan(r));
+      if (a.values.github && !json && r.avisos.length) {
+        const base = process.env.GITHUB_WORKSPACE || process.cwd();
+        log(anotaciones(r.avisos, (f) => relative(base, join(raiz, f)).replace(/\\/g, '/')));
+      }
       return r.avisos.length ? 1 : 0;
     }
 
+    if (a.values.github) throw new ErrorHerramienta('--github solo sirve con scan.');
     const limite = Number(a.values.limite ?? 10);
     if (!(limite > 0 && limite <= 600)) throw new ErrorHerramienta('--limite debe ser un número de segundos entre 0 y 600.');
     const { planificar, probar } = await import('./prueba.js');

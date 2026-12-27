@@ -70,9 +70,9 @@ function paso(n, e, ctx) {
     case 'codigoFinal': return sigue({ ...e, final: n.codigo });
     case 'opaco': return sigue({ ...e, ultimo: null });
     case 'exit':
-      return { vivos: [], ret: [], fin: [{ ...e, codigo: resolver(n.codigo, e), explicito: true, lineaSalida: n.linea, archivoSalida: ctx.archivo }] };
+      return { vivos: [], ret: [], fin: [{ ...e, codigo: resolver(n.codigo, e), explicito: true, lineaSalida: (n.codigo?.ultimo && e.retorno) || n.linea, archivoSalida: ctx.archivo, averia: !!n.averia }] };
     case 'return':
-      return { vivos: [], fin: [], ret: [{ ...e, ultimo: resolver(n.codigo, e) }] };
+      return { vivos: [], fin: [], ret: [{ ...e, ultimo: resolver(n.codigo, e), retorno: n.linea ?? e.retorno }] };
     case 'ramas': {
       const r = n.exhaustiva ? sigue() : sigue({ ...e, ultimo: 0 });
       for (const rama of n.ramas) {
@@ -100,7 +100,7 @@ function paso(n, e, ctx) {
     }
     case 'sub': {
       const x = ejecutar(n.cuerpo, [e], ctx);
-      const deFin = x.fin.map(({ codigo, explicito, lineaSalida, archivoSalida, ...s }) => ({ ...s, ultimo: codigo }));
+      const deFin = x.fin.map(({ codigo, explicito, lineaSalida, archivoSalida, averia, ...s }) => ({ ...s, ultimo: codigo }));
       return { vivos: [...x.vivos, ...deFin], fin: [], ret: x.ret };
     }
     case 'bloque': { // función anónima: `return` solo sale de ella
@@ -140,10 +140,20 @@ function externo(n, e, ctx) {
     const codigo = n.tapado ? 0 : c.codigo;
     return {
       ...e, outs: [...e.outs, ...outs], ultimo: codigo,
+      averia: !!c.averia,
       oculto: c.codigo === 2 ? { archivo: c.archivoSalida, linea: c.lineaSalida } : e.oculto,
       origen: c.explicito ? { archivo: c.archivoSalida, linea: c.lineaSalida, codigo: c.codigo } : e.origen,
     };
   }));
+}
+
+/** Marca las salidas de un `except` o `catch`: son averías del hook, no decisiones. */
+export function marcarAveria(nodos) {
+  for (const n of nodos) {
+    if (n.t === 'exit') n.averia = true;
+    for (const l of [n.items, n.cuerpo, ...(n.ramas ?? [])]) if (l) marcarAveria(l);
+  }
+  return nodos;
 }
 
 /** Caminos terminales: [{ outs, codigo, explicito, lineaSalida, oculto, origen }]. */

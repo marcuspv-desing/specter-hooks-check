@@ -1,5 +1,6 @@
 // Análisis estático. Este módulo no debe poder ejecutar nada.
-import { anunciaBloqueo, anunciaFuerte } from './anuncio.js';
+import { anunciaBloqueo, anunciaFuerte, pareceRechazo } from './anuncio.js';
+import { cambioDeCodigo, cambioDeComando } from './cambio.js';
 import { caminos } from './caminos.js';
 import { cargarProyecto } from './config.js';
 import { estado, guionDe, leerGuion } from './guiones.js';
@@ -164,7 +165,8 @@ function analizarHook(hook, raiz, { avisa, nota }) {
     const antes = 'Mueve la comprobación a PreToolUse, que se ejecuta antes de la acción.';
     let avisado = false;
     for (const g of grupos.values()) {
-      if (informa && !g.deniega && !anunciaFuerte(g.texto)) continue; // un linter que informa a Claude es legítimo
+      // Informar a Claude es legítimo: un linter, o el "decision": "block" documentado.
+      if (informa && !g.deniega && (!anunciaFuerte(g.texto) || g.cs.every((c) => c.salida.obj?.decision === 'block'))) continue;
       const seguro = g.deniega || g.cs.some((c) => c.codigo === 2);
       avisado = true;
       avisa({ archivo: g.archivo, linea: g.linea, regla: 'evento-no-bloquea', certeza: seguro ? 'confirmado' : 'posible', motivo: `Anuncia un bloqueo en ${evento}, que no puede bloquear: ${EVENTOS[evento].nota}.`, arreglo: antes });
@@ -178,11 +180,21 @@ function analizarHook(hook, raiz, { avisa, nota }) {
   const conDos = evaluados.filter((c) => c.oculto);
   if (EVENTOS[evento].salida2 === 'bloquea' && conDos.length && conDos.every((c) => ['FALLA', 'DEJA PASAR'].includes(c.resultado))) {
     const o = conDos[0].oculto;
-    avisa({ ...donde, regla: 'codigo-tapado', certeza: 'confirmado', motivo: `${o.archivo}${o.linea ? `:${o.linea}` : ''} sale con 2, pero "command" lo convierte en ${conDos[0].codigo} y la acción continúa.`, arreglo: 'Quita de "command" lo que cambia el código de salida (por ejemplo `|| true`, `; exit 0` o `| tee`).' });
+    avisa({ ...donde, regla: 'codigo-tapado', certeza: 'confirmado', cambio: cambioDeComando(raiz, hook), motivo: `${o.archivo}${o.linea ? `:${o.linea}` : ''} sale con 2, pero "command" lo convierte en ${conDos[0].codigo} y la acción continúa.`, arreglo: 'Quita de "command" lo que cambia el código de salida (por ejemplo `|| true`, `; exit 0` o `| tee`).' });
     return;
   }
 
   // 4. Anuncia un bloqueo y no bloquea.
+  const cambioPara = (propios) => {
+    if (EVENTOS[evento].salida2 !== 'bloquea') return null;
+    const archivoDe = (c) => (c.explicito ? c.archivoSalida : c.origen?.archivo);
+    const [c] = propios;
+    const mismaSalida = (x) => x.sale === c.sale && archivoDe(x) === archivoDe(c);
+    // Solo se propone si por esa línea no pasa ningún camino ajeno al aviso.
+    if (!c.sale || !propios.every((x) => x.literal && x.codigo === c.codigo && mismaSalida(x))) return null;
+    if (evaluados.some((x) => mismaSalida(x) && x.codigo === c.codigo && !propios.includes(x))) return null;
+    return cambioDeCodigo(raiz, archivoDe(c), c.sale, c.codigo);
+  };
   for (const g of grupos.values()) {
     if (g.cs.some((c) => c.resultado === 'BLOQUEA' || c.resultado === 'DESCONOCIDO' || c.decision === 'ask' || c.decision === 'defer')) continue;
     const c = g.cs.find((x) => x.resultado === 'FALLA') ?? g.cs[0];
@@ -194,6 +206,28 @@ function analizarHook(hook, raiz, { avisa, nota }) {
     avisa({
       archivo: g.archivo, linea: g.linea, regla: 'anuncia-sin-bloquear', certeza: seguro ? 'confirmado' : 'posible', motivo,
       arreglo: mezcla ? 'Deja solo el JSON en stdout y manda el resto de mensajes a stderr.' : arregloDe(evento),
+      cambio: g.deniega ? null : cambioPara(g.cs),
+    });
+  }
+
+  // 5. Sale con un código que no bloquea sin decir "bloqueado". Si el guion
+  // bloquea bien en otro camino, su autor conoce la diferencia: no se avisa.
+  if (EVENTOS[evento].salida2 !== 'bloquea' || evaluados.some((c) => c.resultado === 'BLOQUEA' || (c.resultado === 'DESCONOCIDO' && c.explicito))) return;
+  const silenciosas = new Map();
+  for (const c of evaluados) {
+    if (c.resultado !== 'FALLA' || !c.literal || c.averia || !c.sale || c.salida.tipo === 'invalido') continue;
+    const texto = c.outs.map((o) => o.texto).join('\n');
+    if (anunciaBloqueo(texto) || (texto.trim() ? !pareceRechazo(texto) : c.codigo !== 1)) continue;
+    const archivo = c.explicito ? c.archivoSalida : c.origen.archivo;
+    const clave = `${archivo}:${c.sale}`;
+    if (!silenciosas.has(clave)) silenciosas.set(clave, { archivo, linea: c.sale, conTexto: !!texto.trim(), cs: [] });
+    silenciosas.get(clave).cs.push(c);
+  }
+  for (const g of silenciosas.values()) {
+    avisa({
+      archivo: g.archivo, linea: g.linea, regla: 'salida-sin-bloqueo', certeza: 'posible',
+      motivo: `Sale con ${g.cs[0].codigo}${g.conTexto ? ' después de dar un motivo' : ''}, y ese código no bloquea. Si quería impedir la acción, la acción continúa.`,
+      arreglo: `Si es una guarda: ${arregloDe(evento)} Si solo es un error del hook, no hace falta cambiarlo.`, cambio: cambioPara(g.cs),
     });
   }
 }
@@ -207,7 +241,7 @@ export function escanear(raiz) {
     const clave = JSON.stringify(x);
     if (!vistos.has(clave)) { vistos.add(clave); lista.push(x); }
   };
-  const avisa = (x) => unico(avisos)({ regla: x.regla, certeza: x.certeza, archivo: x.archivo, linea: x.linea ?? null, evento: x.evento, motivo: x.motivo, arreglo: x.arreglo });
+  const avisa = (x) => unico(avisos)({ regla: x.regla, certeza: x.certeza, archivo: x.archivo, linea: x.linea ?? null, evento: x.evento, motivo: x.motivo, arreglo: x.arreglo, cambio: x.cambio ?? null });
   if (p.desactivados && p.hooks.length) {
     avisa({ ...p.desactivados, regla: 'hooks-desactivados', certeza: 'confirmado', evento: null, motivo: '"disableAllHooks" es true: ninguno de estos hooks se ejecuta.', arreglo: 'Quita "disableAllHooks" o ponlo en false.' });
   }

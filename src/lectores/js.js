@@ -1,5 +1,6 @@
 // Lector parcial de JavaScript: bloques por llaves, console, process.exit.
 import { argumentos, codigoDe, partir, textoDe } from './comun.js';
+import { marcarAveria } from '../caminos.js';
 
 /** Sustituye los comentarios por espacios para conservar las líneas. */
 function sinComentarios(src) {
@@ -84,7 +85,7 @@ export function leerJs(fuente) {
       const ramas = [bloque()];
       enTry--;
       blancos();
-      if (mira(/^catch\b/)) { i += 5; blancos(); if (src[i] === '(') parentesis(); ramas.push(cuerpo()); blancos(); }
+      if (mira(/^catch\b/)) { i += 5; blancos(); if (src[i] === '(') parentesis(); ramas.push(marcarAveria(cuerpo())); blancos(); }
       let final = [];
       if (mira(/^finally\b/)) { i += 7; final = cuerpo(); }
       return [{ t: 'ramas', ramas, exhaustiva: true }, ...final];
@@ -123,7 +124,9 @@ export function leerJs(fuente) {
       if (c === '"' || c === "'" || c === '`') { q = c; continue; }
       if (c === '{' && /(?:=>|\bfunction\s*\w*\s*\([^()]*\))\s*$/.test(src.slice(Math.max(ini, i - 200), i))) {
         i++;
-        internos.push({ t: 'bloque', cuerpo: bloque() });
+        const enCatch = /\.catch\(\s*(?:async\s*)?[^()]*\(?[^()]*\)?[^()]*$/.test(src.slice(ini, i - 1));
+        const c = bloque();
+        internos.push({ t: 'bloque', cuerpo: enCatch ? marcarAveria(c) : c });
         i--;
         continue;
       }
@@ -165,7 +168,7 @@ export function leerJs(fuente) {
       const e = s.slice(6).trim();
       const interna = /^(?:process|console)\./.test(e) ? simple(e, linea) : null;
       const ll = llamada(e, linea);
-      return [...(interna ?? (ll ? [ll] : [])), { t: 'return', codigo: ll ? { ultimo: true } : codigoDe(e) }];
+      return [...(interna ?? (ll ? [ll] : [])), { t: 'return', codigo: ll ? { ultimo: true } : codigoDe(e), linea: ll ? undefined : linea }];
     }
     const ll = llamada(s, linea);
     if (ll) return [ll];

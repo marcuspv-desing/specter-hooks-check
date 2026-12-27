@@ -19,6 +19,13 @@ const NEUTRO = [
 export const anunciaBloqueo = (texto) =>
   ANUNCIO.test(NEUTRO.reduce((t, re) => t.replace(re, ' '), texto));
 
+// Mensajes de un fallo del propio hook, o avisos que no pretenden bloquear.
+const AVERIA = /\b(?:errors?|exceptions?|traceback|fail(?:ed|ure|s)?|missing|requires?|required|not (?:found|installed|set|available)|install|can(?:no|')t|could(?: not|n't)|unable|invalid|malformed|unexpected|unknown|usage|warn(?:ing)?|notes?|notice|reminder|skip(?:ping|ped)?|fall[oóa]\w*|faltan?|requiere|necesita|instal[ae]\w*|no (?:se )?(?:pud[oe]|puede|encontr\w+|existe|lleg[oó])|inv[aá]lid[oa]|inesperad[oa]|desconocid[oa]|aviso|nota|recuerda|uso:)(?![\wáéíóú])/i;
+
+/** Un mensaje con contenido propio que no parece un error del hook. */
+export const pareceRechazo = (texto) =>
+  !AVERIA.test(texto) && (texto.replace(/\$\{[^}]*\}|\$\w+/g, ' ').match(/[A-Za-zÁÉÍÓÚÑáéíóúñ]{2,}/g) ?? []).length >= 2;
+
 const FUERTE = /\b(?:block(?:ed|ing)|denied|refus(?:ed|ing)|rejected|(?:bloquead|denegad|rechazad)[oa]s?|bloqueando)\b/i;
 
 /** Dice que algo se bloqueó, no solo que algo "no está permitido". */

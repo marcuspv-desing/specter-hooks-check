@@ -1,5 +1,6 @@
 // Lector parcial de Python: bloques por sangría, print, sys.exit y funciones.
 import { argumentos, codigoDe, partir, textoDe } from './comun.js';
+import { marcarAveria } from '../caminos.js';
 
 /** Une las líneas físicas en líneas lógicas y quita los comentarios. */
 function lineasLogicas(src) {
@@ -77,7 +78,7 @@ export function leerPython(src) {
     if (/^try\b/.test(s)) {
       const prueba = cuerpo(sangria, true);
       const ramas = [prueba];
-      while (es(/^except\b/, sangria)) ramas.push(cuerpo(sangria, enTry));
+      while (es(/^except\b/, sangria)) ramas.push(marcarAveria(cuerpo(sangria, enTry)));
       if (es(/^else\b/, sangria)) prueba.push(...cuerpo(sangria, enTry));
       const final = es(/^finally\b/, sangria) ? cuerpo(sangria, enTry) : [];
       return [{ t: 'ramas', ramas, exhaustiva: true }, ...final];
@@ -140,7 +141,7 @@ export function leerPython(src) {
     if (/^json\.dump\s*\(.*sys\.stdout/s.test(s)) return [{ t: 'out', canal: 'stdout', ...textoDe(partir(argumentos(s, 0).dentro, ',')[0]), estructura: true, linea }];
     if (/^return\b/.test(s)) {
       const ll = llamadas(s.slice(6).trim(), linea);
-      return ll ? [ll, { t: 'return', codigo: { ultimo: true } }] : [{ t: 'return', codigo: codigoDe(s.slice(6)) }];
+      return ll ? [ll, { t: 'return', codigo: { ultimo: true }, linea: undefined }] : [{ t: 'return', codigo: codigoDe(s.slice(6)), linea }];
     }
     const ll = llamadas(s, linea);
     if (ll) return [ll];
