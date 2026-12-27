@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash", "hooks": [
+          { "type": "command", "command": "grep -q 'rm -rf' && { echo 'Prohibido: rm -rf' >&2; exit 1; } || exit 0" }
+        ]
+      }
+    ]
+  }
+}
