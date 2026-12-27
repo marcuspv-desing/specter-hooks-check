@@ -14,4 +14,4 @@ runs:
     - shell: bash
       env:
         RUTA: ${{ inputs.ruta }}
-      run: node "$GITHUB_ACTION_PATH/bin/specter-hooks.js" scan -- "$RUTA"
+      run: node "$GITHUB_ACTION_PATH/bin/specter-hooks.js" scan --github -- "$RUTA"

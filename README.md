@@ -48,6 +48,9 @@ specter-hooks scan: 1 hook en .claude/settings.json
 CONFIRMADO  .claude/hooks/guarda.sh:6  [anuncia-sin-bloquear]
   Motivo:  Anuncia un bloqueo, pero el resultado es: código 1, que no bloquea; la acción continúa. Sale en la línea 7.
   Arreglo: Escribe el motivo en stderr y usa `exit 2`, o usa `exit 0` con JSON "permissionDecision": "deny".
+  Cambio en .claude/hooks/guarda.sh:7:
+    - exit 1
+    + exit 2
 
 1 problema: 1 confirmado, 0 posibles.
 ```
@@ -83,11 +86,12 @@ Una prueba automática comprueba que estas salidas siguen siendo las reales.
 
 ## `scan`: análisis estático
 
-`specter-hooks scan [ruta] [--json]` lee `.claude/settings.json` y `.claude/settings.local.json`, localiza los guiones y sigue sus caminos posibles. **Nunca ejecuta hooks.**
+`specter-hooks scan [ruta] [--json] [--github]` lee `.claude/settings.json` y `.claude/settings.local.json`, localiza los guiones y sigue sus caminos posibles. **Nunca ejecuta hooks.**
 
 | Regla | Qué detecta |
 | --- | --- |
 | `anuncia-sin-bloquear` | Anuncia un bloqueo y termina con un código o un JSON que no bloquea |
+| `salida-sin-bloqueo` | Sale con 1 sin decir "bloqueado", y el guion no bloquea en ningún otro camino. Siempre es `posible` |
 | `codigo-tapado` | El guion sale con 2, pero el comando lo cambia, por ejemplo con `\|\| true` |
 | `evento-no-bloquea` | Intenta bloquear en un evento que no puede, como `PostToolUse` |
 | `segundo-plano` | Intenta bloquear con `async` o `asyncRewake` |
@@ -96,7 +100,7 @@ Una prueba automática comprueba que estas salidas siguen siendo las reales.
 | `hooks-desactivados` | `disableAllHooks` deja los hooks sin efecto |
 | `evento-desconocido` | El nombre del evento no está en la documentación |
 
-Cada aviso es `confirmado` o `posible`. "Posible" significa que hay que mirarlo.
+Cada aviso es `confirmado` o `posible`. "Posible" significa que hay que mirarlo. Cuando el arreglo cabe en una línea y no afecta a otros caminos, `scan` muestra el cambio exacto, pero nunca modifica tus archivos.
 
 ## `test`: ejecución con eventos simulados
 
@@ -119,7 +123,7 @@ Cada aviso es `confirmado` o `posible`. "Posible" significa que hay que mirarlo.
 
 ## GitHub Action
 
-Ejecuta solo `scan`. Necesita Node.js 20 o superior en el runner.
+Ejecuta solo `scan` y marca cada aviso sobre su línea en el PR. Necesita Node.js 20 o superior en el runner.
 
 ```yaml
 - uses: actions/checkout@v7
@@ -133,7 +137,7 @@ Para un uso estable, sustituye `main` por el identificador de un commit.
 ## Límites
 
 - `scan` solo entiende lo habitual de sh, bash, Python y JavaScript. No evalúa condiciones, y puede no ver bloqueos hechos desde otros módulos, clases o programas.
-- `scan` reconoce el bloqueo por el mensaje, en español o inglés ("blocked", "denied", "prohibido"...). Una guarda que sale con 1 sin decir algo así no se detecta; `test` sí puede verla como `FALLA`.
+- `scan` se guía por los mensajes, en español o inglés. Si una guarda sale con 1 y su texto parece un error ("missing", "falta"...) o una advertencia, no avisa; `test` sí puede verla como `FALLA`.
 - Si un mensaje bloquea en un camino y no en otro, o no se sabe cómo termina, `scan` calla para no dar falsas alarmas.
 - `test` usa una lista fija de 15 casos, solo de herramientas integradas. No prueba hooks cuyo `matcher` sea de otras herramientas y evalúa `if` de forma parcial.
 - Solo se leen los dos archivos del proyecto: no los ajustes de usuario ni los de empresa, plugins, skills o agentes.
