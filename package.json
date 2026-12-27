@@ -1,0 +1,13 @@
+{
+  "name": "specter-hooks",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Detecta hooks de Claude Code que dicen \"bloqueado\" pero dejan pasar la acción. Por Specter Control.",
+  "type": "module",
+  "bin": { "specter-hooks": "bin/specter-hooks.js" },
+  "files": ["bin", "src"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/*.test.js" },
+  "repository": { "type": "git", "url": "git+https://github.com/marcuspv-desing/specter-hooks-check.git" },
+  "license": "MIT"
+}
