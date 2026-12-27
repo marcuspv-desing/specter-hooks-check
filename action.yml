@@ -1,0 +1,17 @@
+name: specter-hooks scan
+description: Detecta hooks de Claude Code que anuncian un bloqueo pero dejan pasar la acción. Solo análisis estático, no ejecuta hooks.
+author: Specter Control
+branding:
+  icon: shield
+  color: gray-dark
+inputs:
+  ruta:
+    description: Carpeta del proyecto que contiene .claude
+    default: '.'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        RUTA: ${{ inputs.ruta }}
+      run: node "$GITHUB_ACTION_PATH/bin/specter-hooks.js" scan -- "$RUTA"
